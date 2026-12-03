@@ -42,6 +42,9 @@ function Navbar() {
                   { label: "Admin Dashboard", to: "/admin" },
                   { label: "Service Management", to: "/admin/services" },
                   { label: "Queue Management", to: "/admin/queues" },
+                  ...(user?.role === "admin"
+                    ? [{ label: "Reports", to: "/admin/reports" }]
+                    : []),
                 ]}
               />
             )}

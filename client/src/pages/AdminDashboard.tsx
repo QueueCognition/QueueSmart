@@ -109,6 +109,11 @@ function AdminDashboard() {
           >
             Refresh ({lastRefreshed ? lastRefreshed.toLocaleTimeString() : "—"})
           </button>
+          {user?.role === "admin" && (
+            <Link to="/admin/reports" className="admin-btn admin-btn-primary">
+              View Reports
+            </Link>
+          )}
         </div>
       </header>
 
