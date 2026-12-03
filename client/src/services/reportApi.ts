@@ -1,9 +1,26 @@
 import { apiGet, apiGetBlob } from "./apiClient";
 
+export const REPORT_TICKET_STATUSES = [
+  "waiting",
+  "almost_ready",
+  "served",
+  "cancelled",
+] as const;
+export const REPORT_QUEUE_STATUSES = ["open", "closed"] as const;
+export const REPORT_PRIORITIES = ["low", "medium", "high"] as const;
+
+export type ReportTicketStatus = (typeof REPORT_TICKET_STATUSES)[number];
+export type ReportQueueStatus = (typeof REPORT_QUEUE_STATUSES)[number];
+export type ReportPriority = (typeof REPORT_PRIORITIES)[number];
+
 export interface ReportFilters {
   startDate?: string;
   endDate?: string;
   serviceId?: string;
+  customerLastName?: string;
+  ticketStatus?: ReportTicketStatus;
+  queueStatus?: ReportQueueStatus;
+  priority?: ReportPriority;
 }
 
 export interface CustomerReportRow {
@@ -52,6 +69,12 @@ function reportQuery(filters: ReportFilters): string {
   if (filters.startDate) query.set("startDate", filters.startDate);
   if (filters.endDate) query.set("endDate", filters.endDate);
   if (filters.serviceId) query.set("serviceId", filters.serviceId);
+  if (filters.customerLastName) {
+    query.set("customerLastName", filters.customerLastName);
+  }
+  if (filters.ticketStatus) query.set("ticketStatus", filters.ticketStatus);
+  if (filters.queueStatus) query.set("queueStatus", filters.queueStatus);
+  if (filters.priority) query.set("priority", filters.priority);
 
   const encoded = query.toString();
   return encoded ? `?${encoded}` : "";

@@ -156,6 +156,10 @@ describe("Reporting API validation", () => {
         startDate: "2026-12-01",
         endDate: "2026-12-02",
         serviceId: "report-service",
+        customerLastName: " Test ",
+        ticketStatus: "waiting",
+        queueStatus: "open",
+        priority: "high",
       })
       .set(actingAs("report-admin", "admin"));
 
@@ -164,6 +168,10 @@ describe("Reporting API validation", () => {
       startDate: "2026-12-01",
       endDate: "2026-12-02",
       serviceId: "report-service",
+      customerLastName: "Test",
+      ticketStatus: "waiting",
+      queueStatus: "open",
+      priority: "high",
     });
   });
 
@@ -192,6 +200,25 @@ describe("Reporting API validation", () => {
       .set(actingAs("report-admin", "admin"));
 
     assert.equal(response.status, 400);
+  });
+
+  it("rejects invalid customer, status, and priority filters", async () => {
+    const headers = actingAs("report-admin", "admin");
+    const invalidFilters = [
+      { customerLastName: " " },
+      { ticketStatus: "queued" },
+      { queueStatus: "paused" },
+      { priority: "urgent" },
+    ];
+
+    for (const filters of invalidFilters) {
+      const response = await request(app)
+        .get("/api/reports")
+        .query(filters)
+        .set(headers);
+
+      assert.equal(response.status, 400);
+    }
   });
 
   it("rejects non-string service IDs", async () => {

@@ -4,8 +4,14 @@ import type { FormEvent } from "react";
 import {
   downloadReportCsv,
   getReport,
+  REPORT_PRIORITIES,
+  REPORT_QUEUE_STATUSES,
+  REPORT_TICKET_STATUSES,
+  type ReportPriority,
+  type ReportQueueStatus,
   type Report,
   type ReportFilters,
+  type ReportTicketStatus,
 } from "../services/reportApi";
 import { describeApiError } from "../services/apiClient";
 import "../styles/admin-dashboard.css";
@@ -15,6 +21,10 @@ function AdminReports() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [serviceId, setServiceId] = useState("");
+  const [customerLastName, setCustomerLastName] = useState("");
+  const [ticketStatus, setTicketStatus] = useState<ReportTicketStatus | "">("");
+  const [queueStatus, setQueueStatus] = useState<ReportQueueStatus | "">("");
+  const [priority, setPriority] = useState<ReportPriority | "">("");
   const [appliedFilters, setAppliedFilters] = useState<ReportFilters>({});
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -75,6 +85,12 @@ function AdminReports() {
     if (startDate) filters.startDate = startDate;
     if (endDate) filters.endDate = endDate;
     if (serviceId) filters.serviceId = serviceId;
+    if (customerLastName.trim()) {
+      filters.customerLastName = customerLastName.trim();
+    }
+    if (ticketStatus) filters.ticketStatus = ticketStatus;
+    if (queueStatus) filters.queueStatus = queueStatus;
+    if (priority) filters.priority = priority;
     void loadReport(filters);
   }
 
@@ -105,6 +121,25 @@ function AdminReports() {
   }
 
   const statistics = report?.statistics;
+  const serviceFilterName = report?.services.find(
+    (item) => item.serviceId === appliedFilters.serviceId,
+  )?.serviceName;
+  const filterSummary = [
+    appliedFilters.startDate || appliedFilters.endDate
+      ? `${appliedFilters.startDate || "Any date"} – ${appliedFilters.endDate || "Any date"}`
+      : "All dates",
+    serviceFilterName ?? "All services",
+    appliedFilters.customerLastName
+      ? `Last name: ${appliedFilters.customerLastName}`
+      : "",
+    appliedFilters.ticketStatus
+      ? `Ticket: ${appliedFilters.ticketStatus.replace("_", " ")}`
+      : "",
+    appliedFilters.queueStatus ? `Queue: ${appliedFilters.queueStatus}` : "",
+    appliedFilters.priority ? `Priority: ${appliedFilters.priority}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <main className="admin-dashboard admin-reports">
@@ -162,6 +197,77 @@ function AdminReports() {
             ))}
           </select>
         </label>
+        <label className="admin-report-field">
+          <span>Customer last name</span>
+          <input
+            type="text"
+            className="admin-filter-select"
+            value={customerLastName}
+            maxLength={100}
+            autoComplete="off"
+            onChange={(event) => setCustomerLastName(event.target.value)}
+          />
+        </label>
+        <label className="admin-report-field">
+          <span>Ticket status</span>
+          <select
+            className="admin-filter-select"
+            value={ticketStatus}
+            onChange={(event) => {
+              const value = event.target.value;
+              setTicketStatus(
+                REPORT_TICKET_STATUSES.find((status) => status === value) ?? "",
+              );
+            }}
+          >
+            <option value="">All ticket statuses</option>
+            {REPORT_TICKET_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status.replace("_", " ")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="admin-report-field">
+          <span>Queue status</span>
+          <select
+            className="admin-filter-select"
+            value={queueStatus}
+            onChange={(event) => {
+              const value = event.target.value;
+              setQueueStatus(
+                REPORT_QUEUE_STATUSES.find((status) => status === value) ?? "",
+              );
+            }}
+          >
+            <option value="">All queue statuses</option>
+            {REPORT_QUEUE_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="admin-report-field">
+          <span>Queue priority</span>
+          <select
+            className="admin-filter-select"
+            value={priority}
+            onChange={(event) => {
+              const value = event.target.value;
+              setPriority(
+                REPORT_PRIORITIES.find((item) => item === value) ?? "",
+              );
+            }}
+          >
+            <option value="">All priorities</option>
+            {REPORT_PRIORITIES.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="submit"
           className="admin-btn admin-btn-primary"
@@ -187,14 +293,7 @@ function AdminReports() {
             <span>
               Generated {new Date(report.generatedAt).toLocaleString()}
             </span>
-            <span>
-              {appliedFilters.startDate || appliedFilters.endDate
-                ? `${appliedFilters.startDate || "Any date"} – ${appliedFilters.endDate || "Any date"}`
-                : "All dates"}
-              {appliedFilters.serviceId
-                ? ` · ${report.services.find((item) => item.serviceId === appliedFilters.serviceId)?.serviceName ?? "Selected service"}`
-                : " · All services"}
-            </span>
+            <span>{filterSummary}</span>
           </div>
 
           <section className="admin-stats-grid" aria-label="Queue statistics">

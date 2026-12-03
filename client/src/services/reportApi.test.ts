@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { downloadReportCsv, getReport } from "./reportApi";
+import { downloadReportCsv, getReport, type ReportFilters } from "./reportApi";
 import { jsonResponse, mockFetch } from "../test/fetchMock";
 
 describe("reportApi", () => {
@@ -14,13 +14,18 @@ describe("reportApi", () => {
   });
 
   it("requests JSON reports with the selected filters", async () => {
+    const filters: ReportFilters = {
+      startDate: "2026-12-01",
+      endDate: "2026-12-03",
+      serviceId: "service-1",
+      customerLastName: "Smith",
+      ticketStatus: "waiting",
+      queueStatus: "open",
+      priority: "high",
+    };
     const report = {
       generatedAt: "2026-12-03T12:00:00.000Z",
-      filters: {
-        startDate: "2026-12-01",
-        endDate: "2026-12-03",
-        serviceId: "service-1",
-      },
+      filters,
       customers: [],
       services: [],
       statistics: null,
@@ -29,9 +34,9 @@ describe("reportApi", () => {
       jsonResponse({ success: true, data: report }),
     );
 
-    await expect(getReport(report.filters)).resolves.toEqual(report);
+    await expect(getReport(filters)).resolves.toEqual(report);
     expect(calls[0].url).toMatch(
-      /\/reports\?startDate=2026-12-01&endDate=2026-12-03&serviceId=service-1$/,
+      /\/reports\?startDate=2026-12-01&endDate=2026-12-03&serviceId=service-1&customerLastName=Smith&ticketStatus=waiting&queueStatus=open&priority=high$/,
     );
   });
 
