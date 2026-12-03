@@ -70,7 +70,7 @@ describe("ReportService", () => {
     assert.equal(report.statistics?.totalEntries, 3);
     assert.equal(report.statistics?.usersServed, 1);
     assert.equal(report.statistics?.currentlyWaiting, 1);
-    assert.equal(report.customers[0].customerName, "Jane Smith");
+    assert.equal(report.customers[0]?.customerName, "Jane Smith");
   });
 
   it("filters reports by start date", () => {
