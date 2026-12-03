@@ -16,16 +16,24 @@ describe("ReportService", () => {
     runMigrations(database, migrations);
     service = new ReportService(database);
 
-    database.prepare(`
+    database
+      .prepare(
+        `
       INSERT INTO services
         (id, name, description, expected_duration, priority, is_available)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run("service-1", "Admissions", "Admissions services", 15, "medium", 1);
+    `,
+      )
+      .run("service-1", "Admissions", "Admissions services", 15, "medium", 1);
 
-    database.prepare(`
+    database
+      .prepare(
+        `
       INSERT INTO queues (id, service_id, status, created_at)
       VALUES (?, ?, ?, ?)
-    `).run("queue-1", "service-1", "open", "2026-12-01T09:00:00Z");
+    `,
+      )
+      .run("queue-1", "service-1", "open", "2026-12-01T09:00:00Z");
 
     const insert = database.prepare(`
       INSERT INTO queue_entries (
@@ -38,27 +46,57 @@ describe("ReportService", () => {
     `);
 
     insert.run(
-      "entry-1", "queue-1", "service-1", "user-1", 0,
-      10, "served", "2026-12-01T09:00:00Z",
-      "2026-12-01T09:15:00Z", "medium",
-      "John Doe", "john@example.com", "2026-12-01",
-      "09:00", "A100"
+      "entry-1",
+      "queue-1",
+      "service-1",
+      "user-1",
+      0,
+      10,
+      "served",
+      "2026-12-01T09:00:00Z",
+      "2026-12-01T09:15:00Z",
+      "medium",
+      "John Doe",
+      "john@example.com",
+      "2026-12-01",
+      "09:00",
+      "A100",
     );
 
     insert.run(
-      "entry-2", "queue-1", "service-1", "user-1", 0,
-      5, "cancelled", "2026-12-02T09:00:00Z",
-      "2026-12-02T09:05:00Z", "medium",
-      "John Doe", "john@example.com", "2026-12-02",
-      "09:00", "A101"
+      "entry-2",
+      "queue-1",
+      "service-1",
+      "user-1",
+      0,
+      5,
+      "cancelled",
+      "2026-12-02T09:00:00Z",
+      "2026-12-02T09:05:00Z",
+      "medium",
+      "John Doe",
+      "john@example.com",
+      "2026-12-02",
+      "09:00",
+      "A101",
     );
 
     insert.run(
-      "entry-3", "queue-1", "service-1", "user-2", 1,
-      20, "waiting", "2026-12-02T10:00:00Z",
-      "2026-12-02T10:00:00Z", "high",
-      "Jane Smith", "jane@example.com", "2026-12-02",
-      "10:00", "A102"
+      "entry-3",
+      "queue-1",
+      "service-1",
+      "user-2",
+      1,
+      20,
+      "waiting",
+      "2026-12-02T10:00:00Z",
+      "2026-12-02T10:00:00Z",
+      "high",
+      "Jane Smith",
+      "jane@example.com",
+      "2026-12-02",
+      "10:00",
+      "A102",
     );
   });
 
@@ -108,16 +146,20 @@ describe("ReportService", () => {
   });
 
   it("includes services with no queue entries", () => {
-    database.prepare(`
+    database
+      .prepare(
+        `
       INSERT INTO services
         (id, name, description, expected_duration, priority, is_available)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run("service-2", "Library", "Library services", 10, "low", 0);
+    `,
+      )
+      .run("service-2", "Library", "Library services", 10, "low", 0);
 
     const report = service.generateReport();
 
     const library = report.services.find(
-      (item) => item.serviceId === "service-2"
+      (item) => item.serviceId === "service-2",
     );
 
     assert.ok(library);
@@ -140,11 +182,15 @@ describe("ReportService", () => {
   });
 
   it("escapes quotes and protects spreadsheet formulas", () => {
-    database.prepare(`
+    database
+      .prepare(
+        `
       UPDATE queue_entries
       SET customer_name = ?, customer_email = ?
       WHERE id = ?
-    `).run('=1+1 "test"', "+formula@example.com", "entry-1");
+    `,
+      )
+      .run('=1+1 "test"', "+formula@example.com", "entry-1");
 
     const csv = service.generateCsv();
 

@@ -49,10 +49,7 @@ function actingAs(id: string, role: UserRole) {
 function buildApp(database: DatabaseSync) {
   const app = express();
 
-  app.use(
-    "/api/reports",
-    createReportRoutes(new ReportService(database)),
-  );
+  app.use("/api/reports", createReportRoutes(new ReportService(database)));
 
   app.use(errorHandler);
   return app;
@@ -70,11 +67,22 @@ beforeEach(() => {
   database.exec("PRAGMA foreign_keys = ON");
   runMigrations(database, migrations);
 
-  database.prepare(`
+  database
+    .prepare(
+      `
     INSERT INTO services
       (id, name, description, expected_duration, priority, is_available)
     VALUES (?, ?, ?, ?, ?, ?)
-  `).run("report-service", "Admissions", "Admissions services", 15, "medium", 1);
+  `,
+    )
+    .run(
+      "report-service",
+      "Admissions",
+      "Admissions services",
+      15,
+      "medium",
+      1,
+    );
 
   app = buildApp(database);
 });
