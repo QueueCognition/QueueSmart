@@ -31,6 +31,59 @@ function indexNames(db: DatabaseSync): string[] {
     .map((row) => String((row as { name: string }).name));
 }
 
+function createLegacySchema(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      role TEXT NOT NULL CHECK (role IN ('user', 'staff', 'admin')),
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE password_reset_requests (
+      email TEXT PRIMARY KEY,
+      requested_at INTEGER NOT NULL
+    );
+    CREATE TABLE services (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL,
+      expected_duration INTEGER NOT NULL CHECK (expected_duration > 0),
+      priority TEXT NOT NULL CHECK (priority IN ('low', 'medium', 'high')),
+      is_available INTEGER NOT NULL DEFAULT 1 CHECK (is_available IN (0, 1))
+    );
+    CREATE TABLE notifications (
+      id TEXT PRIMARY KEY,
+      message TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('queue_update', 'status_change')),
+      timestamp TEXT NOT NULL,
+      is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1))
+    );
+    CREATE TABLE appointments (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      service_id TEXT NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      time TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('upcoming', 'completed', 'cancelled'))
+    );
+    CREATE TABLE queue_entries (
+      id TEXT PRIMARY KEY,
+      service_id TEXT NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL CHECK (position > 0),
+      estimated_wait_minutes INTEGER NOT NULL CHECK (estimated_wait_minutes >= 0),
+      status TEXT NOT NULL CHECK (status IN ('waiting', 'almost_ready', 'served', 'cancelled')),
+      joined_at TEXT NOT NULL,
+      customer_name TEXT,
+      customer_email TEXT,
+      time_slot TEXT,
+      ticket_number TEXT
+    );
+  `);
+}
+
 describe("migration runner", () => {
   it("brings an empty database to the latest version", () => {
     const db = new DatabaseSync(":memory:");
@@ -163,6 +216,87 @@ describe("migration runner", () => {
 });
 
 describe("init migration", () => {
+  it("upgrades the known legacy schema and preserves user accounts", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      createLegacySchema(db);
+      db.prepare(
+        `INSERT INTO users
+          (id, first_name, last_name, email, role, password_hash, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        "legacy-user",
+        "Legacy",
+        "User",
+        "legacy@example.com",
+        "admin",
+        "stored-hash",
+        "2026-01-01",
+      );
+
+      runMigrations(db, migrations);
+
+      const user = db
+        .prepare(
+          "SELECT id, email, role, token_version AS tokenVersion FROM users",
+        )
+        .get() as
+        | {
+            id: string;
+            email: string;
+            role: string;
+            tokenVersion: number;
+          }
+        | undefined;
+      assert.deepEqual(
+        { ...user },
+        {
+          id: "legacy-user",
+          email: "legacy@example.com",
+          role: "admin",
+          tokenVersion: 0,
+        },
+      );
+      assert.equal(runMigrations(db, migrations), 1);
+      assert.ok(matchesDdl(db, "users", USERS));
+      assert.ok(matchesDdl(db, "services", TABLES.get("services") ?? ""));
+      assert.ok(matchesDdl(db, "queue_entries", QUEUE_ENTRIES));
+    } finally {
+      db.close();
+    }
+  });
+
+  it("refuses to discard queue data from the legacy schema", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      createLegacySchema(db);
+      db.exec(
+        `INSERT INTO services (id, name, description, expected_duration, priority)
+         VALUES ('service-1', 'Service', 'Description', 10, 'medium')`,
+      );
+      db.exec(
+        `INSERT INTO queue_entries
+          (id, service_id, position, estimated_wait_minutes, status, joined_at)
+         VALUES ('entry-1', 'service-1', 1, 10, 'waiting', '2026-01-01')`,
+      );
+
+      assert.throws(
+        () => runMigrations(db, migrations),
+        /legacy queue entries or notifications need a manual data migration/,
+      );
+      assert.equal(version(db), 0);
+      assert.equal(
+        Number(
+          db.prepare("SELECT COUNT(*) AS count FROM queue_entries").get()
+            ?.count,
+        ),
+        1,
+      );
+    } finally {
+      db.close();
+    }
+  });
+
   it("creates every table", () => {
     const db = new DatabaseSync(":memory:");
     try {

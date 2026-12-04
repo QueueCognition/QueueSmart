@@ -102,6 +102,50 @@ export const TABLES: ReadonlyMap<string, string> = new Map([
   ["queue_entries", QUEUE_ENTRIES],
 ]);
 
+const LEGACY_TABLE_COLUMNS: ReadonlyMap<string, readonly string[]> = new Map([
+  [
+    "users",
+    [
+      "id",
+      "first_name",
+      "last_name",
+      "email",
+      "role",
+      "password_hash",
+      "created_at",
+    ],
+  ],
+  ["password_reset_requests", ["email", "requested_at"]],
+  [
+    "services",
+    [
+      "id",
+      "name",
+      "description",
+      "expected_duration",
+      "priority",
+      "is_available",
+    ],
+  ],
+  ["notifications", ["id", "message", "type", "timestamp", "is_read"]],
+  ["appointments", ["id", "user_id", "service_id", "date", "time", "status"]],
+  [
+    "queue_entries",
+    [
+      "id",
+      "service_id",
+      "position",
+      "estimated_wait_minutes",
+      "status",
+      "joined_at",
+      "customer_name",
+      "customer_email",
+      "time_slot",
+      "ticket_number",
+    ],
+  ],
+]);
+
 const INDEXES = [
   `CREATE UNIQUE INDEX IF NOT EXISTS queues_one_open_per_service_idx
     ON queues (service_id) WHERE status = 'open'`,
@@ -113,7 +157,85 @@ const INDEXES = [
     ON appointments (user_id, date)`,
 ];
 
+function isLegacySchema(db: DatabaseSync): boolean {
+  const tables = db
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
+    .all() as { name: string }[];
+  const expectedTables = [...LEGACY_TABLE_COLUMNS.keys()].sort();
+
+  if (
+    tables.length !== expectedTables.length ||
+    tables.some((table, index) => table.name !== expectedTables[index])
+  ) {
+    return false;
+  }
+
+  return [...LEGACY_TABLE_COLUMNS].every(([table, expectedColumns]) => {
+    const columns = db.prepare(`PRAGMA table_info("${table}")`).all() as {
+      name: string;
+    }[];
+
+    return (
+      columns.length === expectedColumns.length &&
+      columns.every((column, index) => column.name === expectedColumns[index])
+    );
+  });
+}
+
+function rowCount(db: DatabaseSync, table: string): number {
+  const result = db
+    .prepare(`SELECT COUNT(*) AS count FROM "${table}"`)
+    .get() as { count: number } | undefined;
+  return Number(result?.count ?? 0);
+}
+
+function replaceTable(
+  db: DatabaseSync,
+  table: string,
+  ddl: string,
+  columns: readonly string[],
+): void {
+  const temporaryTable = `${table}_migration`;
+  const temporaryDdl = ddl.replace(
+    `CREATE TABLE IF NOT EXISTS ${table}`,
+    `CREATE TABLE ${temporaryTable}`,
+  );
+
+  db.exec(temporaryDdl);
+  const columnList = columns.map((column) => `"${column}"`).join(", ");
+  db.exec(
+    `INSERT INTO "${temporaryTable}" (${columnList}) ` +
+      `SELECT ${columnList} FROM "${table}"`,
+  );
+  db.exec(`DROP TABLE "${table}"`);
+  db.exec(`ALTER TABLE "${temporaryTable}" RENAME TO "${table}"`);
+}
+
+function upgradeLegacySchema(db: DatabaseSync): void {
+  if (!isLegacySchema(db)) return;
+
+  if (rowCount(db, "queue_entries") > 0 || rowCount(db, "notifications") > 0) {
+    throw new Error(
+      "legacy queue entries or notifications need a manual data migration",
+    );
+  }
+
+  replaceTable(db, "users", USERS, LEGACY_TABLE_COLUMNS.get("users") ?? []);
+  replaceTable(
+    db,
+    "services",
+    SERVICES,
+    LEGACY_TABLE_COLUMNS.get("services") ?? [],
+  );
+  db.exec("DROP TABLE notifications");
+  db.exec("DROP TABLE queue_entries");
+}
+
 export function up(db: DatabaseSync): void {
+  upgradeLegacySchema(db);
+
   for (const [table, ddl] of TABLES) {
     if (tableExists(db, table) && !matchesDdl(db, table, ddl)) {
       throw new Error(

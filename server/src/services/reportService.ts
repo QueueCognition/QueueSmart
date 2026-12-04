@@ -1,10 +1,27 @@
 import type { DatabaseSync } from "node:sqlite";
 import { db } from "../db/sqlite";
 
+export const REPORT_TICKET_STATUSES = [
+  "waiting",
+  "almost_ready",
+  "served",
+  "cancelled",
+] as const;
+export const REPORT_QUEUE_STATUSES = ["open", "closed"] as const;
+export const REPORT_PRIORITIES = ["low", "medium", "high"] as const;
+
+export type ReportTicketStatus = (typeof REPORT_TICKET_STATUSES)[number];
+export type ReportQueueStatus = (typeof REPORT_QUEUE_STATUSES)[number];
+export type ReportPriority = (typeof REPORT_PRIORITIES)[number];
+
 export interface ReportFilters {
   startDate?: string;
   endDate?: string;
   serviceId?: string;
+  customerLastName?: string;
+  ticketStatus?: ReportTicketStatus;
+  queueStatus?: ReportQueueStatus;
+  priority?: ReportPriority;
 }
 
 interface CustomerReportRow {
@@ -43,18 +60,51 @@ export class ReportService {
     const values: string[] = [];
 
     if (filters.startDate) {
-      conditions.push("date >= ?");
+      conditions.push("qe.date >= ?");
       values.push(filters.startDate);
     }
 
     if (filters.endDate) {
-      conditions.push("date <= ?");
+      conditions.push("qe.date <= ?");
       values.push(filters.endDate);
     }
 
     if (filters.serviceId) {
-      conditions.push("service_id = ?");
+      conditions.push("qe.service_id = ?");
       values.push(filters.serviceId);
+    }
+
+    if (filters.customerLastName) {
+      conditions.push(`(
+        trim(qe.customer_name) = ? COLLATE NOCASE
+        OR (
+          substr(trim(qe.customer_name), -length(?)) = ? COLLATE NOCASE
+          AND substr(trim(qe.customer_name), -length(?) - 1, 1) = ' '
+        )
+      )`);
+      values.push(
+        filters.customerLastName,
+        filters.customerLastName,
+        filters.customerLastName,
+        filters.customerLastName,
+      );
+    }
+
+    if (filters.ticketStatus) {
+      conditions.push("qe.status = ?");
+      values.push(filters.ticketStatus);
+    }
+
+    if (filters.queueStatus) {
+      conditions.push(
+        "qe.queue_id IN (SELECT id FROM queues WHERE status = ?)",
+      );
+      values.push(filters.queueStatus);
+    }
+
+    if (filters.priority) {
+      conditions.push("qe.priority = ?");
+      values.push(filters.priority);
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -67,14 +117,14 @@ export class ReportService {
         customer_name AS customerName,
         customer_email AS customerEmail,
         COUNT(*) AS totalVisits,
-        SUM(CASE WHEN status = 'served' THEN 1 ELSE 0 END)
+        SUM(CASE WHEN qe.status = 'served' THEN 1 ELSE 0 END)
           AS servedCount,
-        SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END)
+        SUM(CASE WHEN qe.status = 'cancelled' THEN 1 ELSE 0 END)
           AS cancelledCount
-      FROM queue_entries
+      FROM queue_entries qe
       ${where}
-      GROUP BY user_id, customer_name, customer_email
-      ORDER BY customer_name
+      GROUP BY qe.user_id, qe.customer_name, qe.customer_email
+      ORDER BY qe.customer_name
     `,
       )
       .all(...values) as unknown as CustomerReportRow[];
@@ -108,16 +158,16 @@ export class ReportService {
       .prepare(
         `
       SELECT
-        COUNT(*) AS totalEntries,
-        SUM(CASE WHEN status = 'served' THEN 1 ELSE 0 END)
+        COUNT(qe.id) AS totalEntries,
+        SUM(CASE WHEN qe.status = 'served' THEN 1 ELSE 0 END)
           AS usersServed,
-        SUM(CASE WHEN status IN ('waiting', 'almost_ready')
+        SUM(CASE WHEN qe.status IN ('waiting', 'almost_ready')
           THEN 1 ELSE 0 END) AS currentlyWaiting,
         ROUND(AVG(
-          CASE WHEN status = 'served'
-          THEN estimated_wait_minutes END
+          CASE WHEN qe.status = 'served'
+          THEN qe.estimated_wait_minutes END
         ), 2) AS averageWaitMinutes
-      FROM queue_entries
+      FROM queue_entries qe
       ${where}
     `,
       )
@@ -149,6 +199,14 @@ export class ReportService {
     const lines: string[] = [
       "QUEUESMART REPORT",
       `Generated At,${escape(report.generatedAt)}`,
+      "REPORT FILTERS",
+      `Start Date,${escape(filters.startDate ?? "All")}`,
+      `End Date,${escape(filters.endDate ?? "All")}`,
+      `Service ID,${escape(filters.serviceId ?? "All")}`,
+      `Customer Last Name,${escape(filters.customerLastName ?? "All")}`,
+      `Ticket Status,${escape(filters.ticketStatus ?? "All")}`,
+      `Queue Status,${escape(filters.queueStatus ?? "All")}`,
+      `Queue Priority,${escape(filters.priority ?? "All")}`,
       "",
       "QUEUE STATISTICS",
       "Total Entries,Users Served,Currently Waiting,Average Wait Minutes",
