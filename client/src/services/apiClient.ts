@@ -98,6 +98,17 @@ export async function apiRequest<T>(
 export const apiGet = <T>(path: string, options: Options = {}) =>
   apiRequest<T>(path, { ...options, method: "get" });
 
+export async function apiGetBlob(
+  path: string,
+  options: Options = {},
+): Promise<Blob> {
+  try {
+    return await api(path, { ...options, method: "get" }).blob();
+  } catch (cause) {
+    throw toApiError(cause);
+  }
+}
+
 export const apiPost = <T>(path: string, options: Options = {}) =>
   apiRequest<T>(path, { ...options, method: "post" });
 

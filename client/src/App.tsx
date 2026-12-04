@@ -18,6 +18,7 @@ import AdminDashboard from "./pages/AdminDashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
 import QueueManagement from "./pages/QueueManagement";
 import ServiceManagement from "./pages/ServiceManagement";
+import AdminReports from "./pages/AdminReports";
 
 function App() {
   return (
@@ -98,6 +99,15 @@ function App() {
                 element={
                   <ProtectedRoute minRole="staff">
                     <QueueManagement />
+                  </ProtectedRoute>
+                }
+              />
+
+              <Route
+                path="/admin/reports"
+                element={
+                  <ProtectedRoute minRole="admin">
+                    <AdminReports />
                   </ProtectedRoute>
                 }
               />

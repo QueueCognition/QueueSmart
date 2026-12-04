@@ -145,6 +145,24 @@ describe("ReportService", () => {
     assert.equal(report.statistics?.totalEntries, 2);
   });
 
+  it("filters by customer last name, ticket status, queue status, and priority", () => {
+    database
+      .prepare("UPDATE queues SET status = ? WHERE id = ?")
+      .run("closed", "queue-1");
+
+    const report = service.generateReport({
+      customerLastName: "sMiTh",
+      ticketStatus: "waiting",
+      queueStatus: "closed",
+      priority: "high",
+    });
+
+    assert.equal(report.customers.length, 1);
+    assert.equal(report.customers[0]?.customerName, "Jane Smith");
+    assert.equal(report.statistics?.totalEntries, 1);
+    assert.equal(report.services[0]?.totalEntries, 1);
+  });
+
   it("includes services with no queue entries", () => {
     database
       .prepare(
