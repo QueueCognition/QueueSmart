@@ -126,3 +126,22 @@ export function validateJoinQueueInput(body: unknown): JoinQueueInput {
     timeSlot,
   };
 }
+export function validateAvailabilityDate(value: unknown): string {
+  const errors: FieldErrors = {};
+  const date = readRequiredText(
+    { date: value },
+    "date",
+    errors,
+    "Please select a date",
+  );
+
+  if (date && !isRealDate(date)) {
+    errors.date = "Date must be a real date in YYYY-MM-DD format";
+  }
+
+  if (hasFieldErrors(errors)) {
+    throw new ValidationError(errors);
+  }
+
+  return date;
+}

@@ -1,5 +1,5 @@
 import "../styles/joinqueue.css";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -7,9 +7,10 @@ import type { QueueEntry } from "../types/queue";
 import { getMyQueue, joinQueue, leaveQueue } from "../services/queueService";
 import { describeApiError } from "../services/apiClient";
 import { useAuth } from "../context/AuthContext";
-import { useServices, useWaitEstimate } from "../hooks/useServices";
+import {useServices, useSlotAvailability, useWaitEstimate } from "../hooks/useServices";
 import { queryKeys } from "../lib/queryClient";
 import { joinQueueSchema, type JoinQueueValues } from "../validation/schemas";
+import { isPastSlot, recommendSlot } from "../utils/slotUtils";
 import { Link } from "react-router-dom";
 
 const TIME_SLOTS = [
@@ -43,6 +44,7 @@ function JoinQueue() {
     register,
     handleSubmit,
     resetField,
+    setValue,
     control,
     formState: { errors },
   } = useForm<JoinQueueValues>({
@@ -51,6 +53,8 @@ function JoinQueue() {
   });
 
   const serviceId = useWatch({ control, name: "serviceId" });
+  const date = useWatch({ control, name: "date" });
+  const timeSlot = useWatch({ control, name: "timeSlot" });
 
   const myQueueQuery = useQuery({
     queryKey: queryKeys.myQueue,
@@ -64,11 +68,41 @@ function JoinQueue() {
 
   const selectedService = services.find((s) => s.id === serviceId);
 
+  const availabilityQuery = useSlotAvailability(
+    serviceId || undefined,
+    date || undefined,
+    isAuthenticated,
+  );
+  const availability = availabilityQuery.data ?? [];
+  const slotStatuses = new Map(
+    availability.map((slot) => [slot.timeSlot, slot.status]),
+  );
+  const now = new Date();
+  const recommendedSlot = recommendSlot(availability, date, now);
+
+  function slotNote(slot: string): string {
+    const status = slotStatuses.get(slot);
+    if (status === "booked") return " (booked)";
+    if (status === "conflict") return " (you have another appointment)";
+    if (isPastSlot(date, slot, now)) return " (passed)";
+    return "";
+  }
+
+  const timeSlotUnavailable = Boolean(timeSlot) && slotNote(timeSlot) !== "";
+  useEffect(() => {
+    if (timeSlotUnavailable) resetField("timeSlot");
+  }, [timeSlotUnavailable, resetField]);
+
   const loadError =
     (servicesQuery.isError &&
       describeApiError(servicesQuery.error, "Failed to load services.")) ||
     (myQueueQuery.isError &&
       describeApiError(myQueueQuery.error, "Failed to load your queue.")) ||
+    (availabilityQuery.isError &&
+      describeApiError(
+        availabilityQuery.error,
+        "Failed to load available times.",
+      )) ||
     (waitEstimateQuery.isError &&
       describeApiError(
         waitEstimateQuery.error,
@@ -101,6 +135,7 @@ function JoinQueue() {
         timeSlot: values.timeSlot,
       });
       await client.invalidateQueries({ queryKey: queryKeys.myQueue });
+      await client.invalidateQueries({ queryKey: queryKeys.queueAvailability });
       resetField("serviceId");
       resetField("date");
       resetField("timeSlot");
@@ -212,11 +247,33 @@ function JoinQueue() {
               >
                 <option value="">Select a time...</option>
                 {TIME_SLOTS.map((t) => (
-                  <option key={t} value={t}>
+                  <option key={t} value={t} disabled={slotNote(t) !== ""}>
                     {t}
+                    {slotNote(t)}
                   </option>
                 ))}
               </select>
+              {recommendedSlot && timeSlot !== recommendedSlot && (
+                <p className="slot-suggestion">
+                  Suggested time: <strong>{recommendedSlot}</strong>{" "}
+                  <button
+                    type="button"
+                    className="slot-suggestion-button"
+                    onClick={() =>
+                      setValue("timeSlot", recommendedSlot, {
+                        shouldValidate: true,
+                      })
+                    }
+                  >
+                    Use this time
+                  </button>
+                </p>
+              )}
+              {availabilityQuery.isSuccess && !recommendedSlot && (
+                <p className="slot-suggestion">
+                  No free times on this date. Try another day.
+                </p>
+              )}
               {errors.timeSlot && (
                 <span className="field-error" id="timeSlot-error">
                   {errors.timeSlot.message}

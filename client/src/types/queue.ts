@@ -9,6 +9,13 @@ export interface Service {
   isAvailable?: boolean;
 }
 
+export type SlotStatus = "available" | "booked" | "conflict";
+
+export interface SlotAvailability {
+  timeSlot: string;
+  status: SlotStatus;
+}
+
 export interface QueueEntry {
   id: string;
   serviceId: string;

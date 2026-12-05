@@ -10,7 +10,8 @@ export function createQueueRoutes(queueService: QueueService) {
 
   router.get("/wait-time/:serviceId", controller.getWaitTime);
   router.get("/board/:serviceId", controller.getBoard);
-
+  
+  router.get("/availability/:serviceId", requireAuth, controller.getSlotAvailability,);
   router.post("/join", requireAuth, controller.join);
   router.get("/mine", requireAuth, controller.getMine);
   router.get("/history", requireAuth, controller.getHistory);
