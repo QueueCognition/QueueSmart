@@ -3,6 +3,7 @@ import type {
   QueueServiceSummary,
   PublicQueueRow,
   Service,
+  SlotAvailability,
   WaitEstimate,
 } from "../types/queue";
 import { apiDelete, apiGet, apiPost } from "./apiClient";
@@ -54,6 +55,16 @@ export function leaveQueue(entryId: string): Promise<QueueEntry> {
 export function getWaitEstimate(serviceId: string): Promise<WaitEstimate> {
   return apiGet<WaitEstimate>(
     `${QUEUE_PATH}/wait-time/${encodeURIComponent(serviceId)}`,
+  );
+}
+
+export function getSlotAvailability(
+  serviceId: string,
+  date: string,
+): Promise<SlotAvailability[]> {
+  return apiGet<SlotAvailability[]>(
+    `${QUEUE_PATH}/availability/${encodeURIComponent(serviceId)}`,
+    { searchParams: { date } },
   );
 }
 
