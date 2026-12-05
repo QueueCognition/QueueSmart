@@ -7,7 +7,11 @@ import type { QueueEntry } from "../types/queue";
 import { getMyQueue, joinQueue, leaveQueue } from "../services/queueService";
 import { describeApiError } from "../services/apiClient";
 import { useAuth } from "../context/AuthContext";
-import {useServices, useSlotAvailability, useWaitEstimate } from "../hooks/useServices";
+import {
+  useServices,
+  useSlotAvailability,
+  useWaitEstimate,
+} from "../hooks/useServices";
 import { queryKeys } from "../lib/queryClient";
 import { joinQueueSchema, type JoinQueueValues } from "../validation/schemas";
 import { isPastSlot, recommendSlot } from "../utils/slotUtils";
