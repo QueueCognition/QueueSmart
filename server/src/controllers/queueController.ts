@@ -2,7 +2,10 @@ import type { RequestHandler } from "express";
 import type { QueueService } from "../services/queueService";
 import { currentUser } from "../utils/currentUser";
 import { routeParam } from "../utils/routeParam";
-import { validateJoinQueueInput } from "../validators/queueValidators";
+import {
+  validateAvailabilityDate,
+  validateJoinQueueInput,
+} from "../validators/queueValidators";
 
 export function createQueueController(queueService: QueueService) {
   // ---------- User routes ----------
@@ -36,6 +39,18 @@ export function createQueueController(queueService: QueueService) {
     res.json(await queueService.getWaitEstimate(routeParam(req, "serviceId")));
   };
 
+  const getSlotAvailability: RequestHandler = async (req, res) => {
+    const user = currentUser(res);
+    const date = validateAvailabilityDate(req.query.date);
+    res.json(
+      await queueService.getSlotAvailability(
+        routeParam(req, "serviceId"),
+        date,
+        user.id,
+      ),
+    );
+  };
+
   const getBoard: RequestHandler = async (req, res) => {
     res.json(await queueService.getPublicBoard(routeParam(req, "serviceId")));
   };
@@ -60,6 +75,7 @@ export function createQueueController(queueService: QueueService) {
     getOne,
     getWaitTime,
     getBoard,
+    getSlotAvailability,
     listAdminQueues,
     getAdminQueue,
     serveNext,

@@ -10,6 +10,9 @@ export const queryKeys = {
   queueBoard: (serviceId: string) => ["queue", "board", serviceId] as const,
   waitEstimate: (serviceId: string) =>
     ["queue", "wait-estimate", serviceId] as const,
+  queueAvailability: ["queue", "availability"] as const,
+  slotAvailability: (serviceId: string, date: string) =>
+    ["queue", "availability", serviceId, date] as const,
   adminQueues: ["admin", "queues"] as const,
   notifications: ["notifications"] as const,
 };

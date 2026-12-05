@@ -24,7 +24,14 @@ import type {
 import { maskPatientName } from "../utils/maskName";
 import { HttpError } from "../utils/errors";
 import { estimateWaitForNewJoiner } from "../utils/waitTime";
-import type { JoinQueueInput } from "../validators/queueValidators";
+import {
+  QUEUE_TIME_SLOTS,
+  type JoinQueueInput,
+} from "../validators/queueValidators";
+import {
+  buildSlotAvailability,
+  type SlotAvailability,
+} from "../utils/slotAvailability";
 import { createNotification } from "./notificationService";
 
 export interface ServiceCatalog {
@@ -241,6 +248,24 @@ export class QueueService {
 
   getHistoryForUser(userId: string): QueueEntryRecord[] {
     return listClosedEntriesForUser(userId).map((entry) => ({ ...entry }));
+  }
+
+  async getSlotAvailability(
+    serviceId: string,
+    date: string,
+    userId: string,
+  ): Promise<SlotAvailability[]> {
+    await this.requireService(serviceId);
+
+    const bookedSlots = this.activeEntries(serviceId)
+      .filter((entry) => entry.date === date)
+      .map((entry) => entry.timeSlot);
+
+    const ownSlots = listActiveEntriesForUser(userId)
+      .filter((entry) => entry.date === date && entry.serviceId !== serviceId)
+      .map((entry) => entry.timeSlot);
+
+    return buildSlotAvailability(QUEUE_TIME_SLOTS, bookedSlots, ownSlots);
   }
 
   async getWaitEstimate(serviceId: string): Promise<WaitEstimate> {
