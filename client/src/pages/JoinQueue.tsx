@@ -11,6 +11,7 @@ import {useServices, useSlotAvailability, useWaitEstimate } from "../hooks/useSe
 import { queryKeys } from "../lib/queryClient";
 import { joinQueueSchema, type JoinQueueValues } from "../validation/schemas";
 import { isPastSlot, recommendSlot } from "../utils/slotUtils";
+import { toDateKey } from "../utils/dateUtils";
 import { Link } from "react-router-dom";
 
 const TIME_SLOTS = [
@@ -224,6 +225,7 @@ function JoinQueue() {
               <input
                 id="date"
                 type="date"
+                min={toDateKey(now)}
                 aria-invalid={Boolean(errors.date)}
                 aria-describedby={errors.date ? "date-error" : undefined}
                 {...register("date")}

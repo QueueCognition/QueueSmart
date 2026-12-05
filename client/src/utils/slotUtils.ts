@@ -9,7 +9,9 @@ export function slotMinutes(slot?: string): number {
 }
 
 export function isPastSlot(date: string, slot: string, now: Date): boolean {
-  if (date !== toDateKey(now)) return false;
+  const today = toDateKey(now);
+  if (date < today) return true;
+  if (date > today) return false;
   return slotMinutes(slot) <= now.getHours() * 60 + now.getMinutes();
 }
 
