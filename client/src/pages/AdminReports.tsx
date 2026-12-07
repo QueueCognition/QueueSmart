@@ -348,6 +348,7 @@ function AdminReports() {
                     <thead>
                       <tr>
                         <th>Customer</th>
+                        <th>Participation Date &amp; Service</th>
                         <th>Total Visits</th>
                         <th>Served</th>
                         <th>Cancelled</th>
@@ -365,6 +366,20 @@ function AdminReports() {
                                 {customer.customerEmail}
                               </span>
                             </div>
+                          </td>
+                          <td>
+                            <ul className="admin-report-participations">
+                              {customer.participations.map((participation) => (
+                                <li
+                                  key={`${participation.date}-${participation.serviceName}`}
+                                >
+                                  <time dateTime={participation.date}>
+                                    {participation.date}
+                                  </time>
+                                  <span>{participation.serviceName}</span>
+                                </li>
+                              ))}
+                            </ul>
                           </td>
                           <td>{customer.totalVisits}</td>
                           <td>{customer.servedCount}</td>

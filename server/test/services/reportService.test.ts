@@ -109,6 +109,13 @@ describe("ReportService", () => {
     assert.equal(report.statistics?.usersServed, 1);
     assert.equal(report.statistics?.currentlyWaiting, 1);
     assert.equal(report.customers[0]?.customerName, "Jane Smith");
+    assert.deepEqual(report.customers[0]?.participations, [
+      { date: "2026-12-02", serviceName: "Admissions" },
+    ]);
+    assert.deepEqual(report.customers[1]?.participations, [
+      { date: "2026-12-01", serviceName: "Admissions" },
+      { date: "2026-12-02", serviceName: "Admissions" },
+    ]);
   });
 
   it("filters reports by start date", () => {
@@ -143,6 +150,64 @@ describe("ReportService", () => {
     });
 
     assert.equal(report.statistics?.totalEntries, 2);
+  });
+
+  it("includes the filtered participation date and selected service", () => {
+    database
+      .prepare(
+        `INSERT INTO services
+          (id, name, description, expected_duration, priority, is_available)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        "service-2",
+        "Vehicle Registration",
+        "Vehicle services",
+        15,
+        "high",
+        1,
+      );
+    database
+      .prepare(
+        `INSERT INTO queues (id, service_id, status, created_at)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run("queue-2", "service-2", "open", "2026-12-03T09:00:00Z");
+    database
+      .prepare(
+        `INSERT INTO queue_entries (
+          id, queue_id, service_id, user_id, position,
+          estimated_wait_minutes, status, joined_at, updated_at,
+          priority, customer_name, customer_email, date,
+          time_slot, ticket_number
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        "entry-4",
+        "queue-2",
+        "service-2",
+        "user-2",
+        0,
+        15,
+        "served",
+        "2026-12-03T09:00:00Z",
+        "2026-12-03T09:15:00Z",
+        "high",
+        "Jane Smith",
+        "jane@example.com",
+        "2026-12-03",
+        "09:00",
+        "V100",
+      );
+
+    const report = service.generateReport({
+      startDate: "2026-12-03",
+      serviceId: "service-2",
+    });
+
+    assert.deepEqual(report.customers[0]?.participations, [
+      { date: "2026-12-03", serviceName: "Vehicle Registration" },
+    ]);
   });
 
   it("filters by customer last name, ticket status, queue status, and priority", () => {
@@ -194,6 +259,8 @@ describe("ReportService", () => {
     assert.match(csv, /QUEUE STATISTICS/);
     assert.match(csv, /CUSTOMER PARTICIPATION/);
     assert.match(csv, /SERVICE ACTIVITY/);
+    assert.match(csv, /Participation Date and Service/);
+    assert.match(csv, /2026-12-01 - Admissions/);
     assert.match(csv, /John Doe/);
     assert.match(csv, /Admissions/);
     assert.ok(csv.endsWith("\r\n"));

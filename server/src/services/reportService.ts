@@ -28,9 +28,23 @@ interface CustomerReportRow {
   userId: string;
   customerName: string;
   customerEmail: string;
+  participations: CustomerParticipation[];
   totalVisits: number;
   servedCount: number;
   cancelledCount: number;
+}
+
+type CustomerReportAggregate = Omit<CustomerReportRow, "participations">;
+
+interface CustomerParticipation {
+  date: string;
+  serviceName: string;
+}
+
+interface CustomerParticipationRow extends CustomerParticipation {
+  userId: string;
+  customerName: string;
+  customerEmail: string;
 }
 
 interface ServiceReportRow {
@@ -109,7 +123,7 @@ export class ReportService {
 
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
-    const customers = this.database
+    const customerAggregates = this.database
       .prepare(
         `
       SELECT
@@ -127,7 +141,53 @@ export class ReportService {
       ORDER BY qe.customer_name
     `,
       )
-      .all(...values) as unknown as CustomerReportRow[];
+      .all(...values) as unknown as CustomerReportAggregate[];
+
+    const participationRows = this.database
+      .prepare(
+        `
+      SELECT
+        qe.user_id AS userId,
+        qe.customer_name AS customerName,
+        qe.customer_email AS customerEmail,
+        qe.date AS date,
+        s.name AS serviceName
+      FROM queue_entries qe
+      JOIN services s ON s.id = qe.service_id
+      ${where}
+      GROUP BY qe.user_id, qe.customer_name, qe.customer_email, qe.date, s.id
+      ORDER BY qe.date, s.name
+    `,
+      )
+      .all(...values) as unknown as CustomerParticipationRow[];
+    const participationsByCustomer = new Map<string, CustomerParticipation[]>();
+    for (const participation of participationRows) {
+      const customerKey = JSON.stringify([
+        participation.userId,
+        participation.customerName,
+        participation.customerEmail,
+      ]);
+      const participations = participationsByCustomer.get(customerKey) ?? [];
+      participations.push({
+        date: participation.date,
+        serviceName: participation.serviceName,
+      });
+      participationsByCustomer.set(customerKey, participations);
+    }
+
+    const customers: CustomerReportRow[] = customerAggregates.map(
+      (customer) => {
+        const customerKey = JSON.stringify([
+          customer.userId,
+          customer.customerName,
+          customer.customerEmail,
+        ]);
+        return {
+          ...customer,
+          participations: participationsByCustomer.get(customerKey) ?? [],
+        };
+      },
+    );
 
     const services = this.database
       .prepare(
@@ -220,12 +280,15 @@ export class ReportService {
         .join(","),
       "",
       "CUSTOMER PARTICIPATION",
-      "User ID,Customer Name,Email,Total Visits,Served,Cancelled",
+      "User ID,Customer Name,Email,Participation Date and Service,Total Visits,Served,Cancelled",
       ...report.customers.map((customer) =>
         [
           customer.userId,
           customer.customerName,
           customer.customerEmail,
+          customer.participations
+            .map(({ date, serviceName }) => `${date} - ${serviceName}`)
+            .join("; "),
           customer.totalVisits,
           customer.servedCount,
           customer.cancelledCount,
