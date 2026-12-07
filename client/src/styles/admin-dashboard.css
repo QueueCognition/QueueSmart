@@ -624,6 +624,24 @@
   text-transform: capitalize;
 }
 
+.admin-report-participations {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+}
+
+.admin-report-participations li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+.admin-report-participations time {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 @media (max-width: 768px) {
   .admin-dashboard {
     padding: 1.5rem 1rem 3rem;

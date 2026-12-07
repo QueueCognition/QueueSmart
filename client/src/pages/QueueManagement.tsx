@@ -7,6 +7,7 @@ function QueueManagement() {
     useAdminQueues();
 
   const [selectedServiceId, setSelectedServiceId] = useState("");
+  const [notice, setNotice] = useState("");
 
   const selectedSummary =
     summaries.find((item) => item.service.id === selectedServiceId) ??
@@ -19,7 +20,18 @@ function QueueManagement() {
   async function handleServeNext() {
     if (!selectedSummary || queue.length === 0) return;
 
-    await serveNext(selectedSummary.service.id);
+    const outcome = await serveNext(selectedSummary.service.id);
+    if (!outcome) return;
+
+    const servedName =
+      outcome.served.customerName ||
+      outcome.served.ticketNumber ||
+      "The next user";
+    setNotice(
+      outcome.nextUp
+        ? `${servedName} was served. ${outcome.nextUp.customerName || "The next user"} is now next.`
+        : `${servedName} was served. This queue is now empty.`,
+    );
   }
 
   return (
@@ -48,6 +60,11 @@ function QueueManagement() {
       </header>
 
       {error && <p role="alert">{error}</p>}
+      {notice && (
+        <p className="queue-management__notice" role="status">
+          {notice}
+        </p>
+      )}
 
       {loading ? (
         <p>Loading queue...</p>
@@ -82,6 +99,7 @@ function QueueManagement() {
                 {selectedSummary?.waitingCount ?? 0} users currently in the
                 queue
               </p>
+              <p>Ordered by priority, then arrival time (oldest first).</p>
             </div>
 
             {queue.length === 0 ? (
@@ -108,6 +126,12 @@ function QueueManagement() {
                       <p>
                         Estimated wait:{" "}
                         <strong>{user.estimatedWaitMinutes} min</strong>
+                      </p>
+                      <p>
+                        Arrived:{" "}
+                        <time dateTime={user.joinedAt}>
+                          {new Date(user.joinedAt).toLocaleString()}
+                        </time>
                       </p>
 
                       <span

@@ -27,6 +27,10 @@ export interface CustomerReportRow {
   userId: string;
   customerName: string;
   customerEmail: string;
+  participations: {
+    date: string;
+    serviceName: string;
+  }[];
   totalVisits: number;
   servedCount: number;
   cancelledCount: number;
