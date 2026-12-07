@@ -360,6 +360,30 @@ describe("serving the next user", () => {
     assert.equal(nextUp?.status, "almost_ready");
   });
 
+  it("serves higher priority first and keeps arrival order within priority", async () => {
+    const early = await queue.join("user-1", joinInput());
+    const later = await queue.join("user-2", joinInput());
+    const latest = await queue.join("user-3", joinInput());
+
+    db.prepare("UPDATE queue_entries SET priority = ? WHERE id = ?").run(
+      "low",
+      early.id,
+    );
+    db.prepare("UPDATE queue_entries SET priority = ? WHERE id = ?").run(
+      "high",
+      latest.id,
+    );
+    db.prepare("UPDATE queue_entries SET priority = ? WHERE id = ?").run(
+      "medium",
+      later.id,
+    );
+
+    const { served, nextUp } = await queue.serveNext("s1");
+
+    assert.equal(served.id, latest.id);
+    assert.equal(nextUp?.id, later.id);
+  });
+
   it("returns nextUp as null when the queue empties", async () => {
     await queue.join("user-1", joinInput());
     const result = await queue.serveNext("s1");
